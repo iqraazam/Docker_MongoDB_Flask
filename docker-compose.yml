@@ -1,0 +1,70 @@
+﻿version: "3.8"
+
+services:
+  mongo:
+    image: mongo:6.0
+    container_name: flask_mongo_mongo
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: example
+    volumes:
+      - mongo_data:/data/db
+    ports:
+      - "27017:27017"
+    networks:
+      - mlops_network
+
+  mlflow:
+    build:
+      context: ./mlflow_server
+    container_name: mlflow_server
+    restart: unless-stopped
+    ports:
+      - "5001:5000"
+    volumes:
+      - mlflow_data:/mlflow
+    networks:
+      - mlops_network
+
+  trainer:
+    build:
+      context: ./trainer
+    container_name: ml_trainer
+    depends_on:
+      - mlflow
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+    volumes:
+      - ./student_performance.csv:/app/student_performance.csv
+      - mlflow_data:/mlflow
+    networks:
+      - mlops_network
+
+  web:
+    build:
+      context: ./app
+    container_name: flask_mongo_web
+    restart: on-failure
+    depends_on:
+      - mongo
+      - mlflow
+      - trainer
+    environment:
+      MONGO_URI: mongodb://root:example@mongo:27017/flaskdb?authSource=admin
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./app:/app
+      - mlflow_data:/mlflow
+    networks:
+      - mlops_network
+
+volumes:
+  mongo_data:
+  mlflow_data:
+
+networks:
+  mlops_network:
+    driver: bridge
